@@ -1,0 +1,1 @@
+# ha-aqara-fp2-targets
