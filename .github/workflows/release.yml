@@ -1,0 +1,32 @@
+name: Release
+
+# Makes a GitHub release (vX.Y.Z) when the version in manifest.json changes.
+# HACS then shows the new version as an update in Home Assistant.
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/aqara_fp2_targets/manifest.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        id: v
+        run: echo "version=$(jq -r .version custom_components/aqara_fp2_targets/manifest.json)" >> "$GITHUB_OUTPUT"
+      - name: Create the release if it does not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION exists"; exit 0
+          fi
+          PRE=""; case "$VERSION" in 0.*) PRE="--prerelease";; esac
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes $PRE
