@@ -2,10 +2,6 @@ MIT License
 
 Copyright (c) 2026 João Ramos
 
-Parts of this project (the Aqara regions table in regions.py, and the protocol
-that api.py and tracker.py follow) come from sfortis/fp2-companion:
-Copyright (c) 2026 sfortis, MIT License.
-
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

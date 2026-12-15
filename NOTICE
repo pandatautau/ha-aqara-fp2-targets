@@ -1,0 +1,9 @@
+Aqara FP2 Targets
+Copyright (c) 2026 João Ramos
+
+Parts of this project come from sfortis/fp2-companion
+(https://github.com/sfortis/fp2-companion), MIT License,
+Copyright (c) 2026 sfortis:
+- custom_components/aqara_fp2_targets/regions.py (copied),
+- the Aqara app protocol that api.py and tracker.py follow
+  (described in that project's docs/PROTOCOL.md).

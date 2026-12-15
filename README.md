@@ -69,4 +69,4 @@ The protocol (signing, sign-in, push socket, view subscription, heartbeat, targe
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
