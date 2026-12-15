@@ -1,1 +1,72 @@
-# ha-aqara-fp2-targets
+# Aqara FP2 Targets
+
+A Home Assistant integration that gives you the **live x/y position of every person** the Aqara FP2 presence sensor tracks, as entities.
+
+The FP2 sends its zones over HomeKit, but it sends the target positions only to the Aqara cloud. This integration reads those positions from the cloud, as the Aqara Home app does when its map is open. Your HomeKit zones stay local and do not change.
+
+> **Unofficial.** This integration uses the private API of the Aqara Home app. Aqara does not document or support it, and it can change or stop at any time. The positions need the internet and the Aqara cloud.
+
+## Requirements
+
+- Home Assistant 2025.2 or later.
+- Each FP2 paired in Home Assistant with the **HomeKit Device** integration. The integration finds the FP2s there (by their serial number).
+- The Aqara Home account that owns the FP2s.
+
+## Installation
+
+### HACS
+1. HACS → ⋮ → **Custom repositories** → add this repository's URL, category **Integration**.
+2. Install **Aqara FP2 Targets** and restart Home Assistant.
+
+### Manual
+Copy `custom_components/aqara_fp2_targets` into your `config/custom_components/` folder and restart Home Assistant.
+
+## Setup
+
+Settings → Devices & services → **Add integration** → **Aqara FP2 Targets**. Enter:
+- the account (email or phone) and password of Aqara Home,
+- the country you chose in the Aqara Home app. It selects the Aqara server region.
+
+The password is used once to sign in and is **not stored**. The integration keeps the session token (about 30 days) and refreshes it. When the session ends, Home Assistant asks you to sign in again.
+
+## Entities (for each FP2)
+
+A device "*FP2 name* Targets" is created, linked to the HomeKit FP2.
+
+| Entity | What it shows |
+|---|---|
+| `sensor.<fp2>_targets_people` | Number of people tracked now. Attribute `targets`: every target with `id`, `type` (`person` / `interference`), `x`, `y`, `zone`, `col`, `row`. |
+| `switch.<fp2>_targets_live_tracking` | Live tracking on/off. Off = nothing is sent to the Aqara cloud for this FP2. |
+| `sensor.<fp2>_targets_live_tracking_status` | `off`, `connecting`, `watching` (nobody tracked), `live`, `retrying`, `refused`, `auth_failed`. |
+| `sensor.<fp2>_targets_target_N_x` / `_y` (N = 1…5) | Position of the Nth person. **Disabled by default**: enable them if you need them in automations. |
+
+### Coordinates
+
+- `x`, `y`: the raw values from the cloud. One map block is 50 units.
+- `col`, `row`: the place on the Aqara app's 16 × 20 map grid, for a **wall mount**, as the app draws it: `col = 8 − x / 50`, `row = y / 50`. Row 0 is at the sensor.
+- `zone`: the id of the FP2 zone the target is in.
+- Ceiling mounts and the app's "reverse" setting use other transforms that are not checked yet.
+
+### Updates and history
+
+- While someone is tracked, the cloud sends new positions about every 0.75 s.
+- While the room is empty, the cloud sends nothing. After 3 s without a position, the targets are cleared.
+- The `targets` attribute is **not recorded** in the history, so the database does not grow. The people count is recorded.
+- The per-target x/y sensors are recorded when you enable them. Exclude them from the recorder if you do not need their history.
+
+## How it works
+
+1. Sign in with the Aqara Home app's request signing.
+2. Open the Aqara push websocket and subscribe the FP2's map view.
+3. Write the FP2's map heartbeat (resource `4.22.85`) every 60 s. Without it the FP2 sends no positions.
+4. Read the `4.22.700` pushes (20 target slots) and update the entities.
+
+While live tracking is on, the FP2 sends positions to the cloud all the time, as when the Aqara app's map is open.
+
+## Credits
+
+The protocol (signing, sign-in, push socket, view subscription, heartbeat, target format) was found and documented by **[sfortis/fp2-companion](https://github.com/sfortis/fp2-companion)** (MIT). The region table is copied from that project. Thank you!
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

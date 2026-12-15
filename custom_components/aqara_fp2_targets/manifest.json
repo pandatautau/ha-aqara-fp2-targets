@@ -1,0 +1,13 @@
+{
+  "domain": "aqara_fp2_targets",
+  "name": "Aqara FP2 Targets",
+  "after_dependencies": ["homekit_controller"],
+  "codeowners": ["@pandatautau"],
+  "config_flow": true,
+  "documentation": "https://github.com/pandatautau/ha-aqara-fp2-targets",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/pandatautau/ha-aqara-fp2-targets/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

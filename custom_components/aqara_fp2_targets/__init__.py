@@ -1,0 +1,108 @@
+"""Aqara FP2 Targets: live target positions of the Aqara FP2 as entities.
+
+The FP2's presence zones stay local over the HomeKit Device integration. This
+integration adds what HomeKit does not carry: the x/y of every target the FP2
+tracks, which the FP2 sends only to the Aqara cloud.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+from .api import AqaraClient, did_from_serial
+from .const import CONF_SESSION, FP2_MODELS, HOMEKIT_DOMAIN, signal_update
+from .tracker import Tracker
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
+
+
+@dataclass
+class Fp2:
+    """One FP2 found in the HomeKit Device integration."""
+
+    did: str
+    serial: str
+    name: str
+    model: str | None
+    area_id: str | None
+    homekit_device_id: str
+    homekit_identifiers: set[tuple[str, str]]
+
+
+@dataclass
+class RuntimeData:
+    client: AqaraClient
+    tracker: Tracker
+    devices: dict[str, Fp2]
+
+
+type Fp2TargetsConfigEntry = ConfigEntry[RuntimeData]
+
+
+def find_fp2s(hass: HomeAssistant) -> dict[str, Fp2]:
+    """Every FP2 paired through HomeKit Device, by cloud device id."""
+    homekit_entries = {e.entry_id for e in hass.config_entries.async_entries(HOMEKIT_DOMAIN)}
+    found: dict[str, Fp2] = {}
+    for device in dr.async_get(hass).devices.values():
+        if not set(device.config_entries) & homekit_entries:
+            continue
+        model = device.model or ""
+        if model not in FP2_MODELS and not model.startswith("PS-"):
+            continue
+        try:
+            did = did_from_serial(device.serial_number)
+        except ValueError:
+            continue
+        found[did] = Fp2(
+            did=did,
+            serial=str(device.serial_number).upper(),
+            name=device.name_by_user or device.name or f"FP2 {device.serial_number}",
+            model=device.model,
+            area_id=device.area_id,
+            homekit_device_id=device.id,
+            homekit_identifiers=set(device.identifiers),
+        )
+    return found
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: Fp2TargetsConfigEntry) -> bool:
+    http = async_get_clientsession(hass)
+
+    @callback
+    def save_session(session: dict[str, Any]) -> None:
+        # A refresh revokes the old token at once: store the new one now.
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_SESSION: session})
+
+    client = AqaraClient(http, entry.data[CONF_SESSION], save=save_session)
+    devices = find_fp2s(hass)
+    if not devices:
+        _LOGGER.warning("No Aqara FP2 found in the HomeKit Device integration")
+
+    @callback
+    def changed(did: str) -> None:
+        async_dispatcher_send(hass, signal_update(entry.entry_id, did))
+
+    @callback
+    def auth_failed() -> None:
+        entry.async_start_reauth(hass)
+
+    tracker = Tracker(client, http, list(devices), changed, auth_failed)
+    entry.runtime_data = RuntimeData(client=client, tracker=tracker, devices=devices)
+    entry.async_on_unload(tracker.stop)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: Fp2TargetsConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

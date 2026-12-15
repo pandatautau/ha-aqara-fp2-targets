@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sign in to Aqara",
+        "description": "Use the Aqara Home account that owns your FP2 sensors. The FP2s must already be paired in Home Assistant with the HomeKit Device integration. The password is used once to sign in and is not stored.",
+        "data": {
+          "account": "Account (email or phone)",
+          "password": "Password",
+          "country": "Country of the account"
+        },
+        "data_description": {
+          "country": "The country you chose in the Aqara Home app. It selects the Aqara server region."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Aqara again",
+        "description": "The Aqara session of {account} ended. Enter the password to sign in again.",
+        "data": {"password": "Password"}
+      }
+    },
+    "error": {
+      "invalid_auth": "Sign-in failed. Check the account and the password.",
+      "unknown_account": "This account does not exist in the selected country's region.",
+      "unknown_country": "Unknown country.",
+      "cannot_connect": "Cannot reach the Aqara cloud."
+    },
+    "abort": {
+      "already_configured": "This Aqara account is already configured.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "targets": {"name": "People"},
+      "status": {
+        "name": "Live tracking status",
+        "state": {
+          "off": "Off",
+          "connecting": "Connecting",
+          "watching": "Watching (nobody tracked)",
+          "live": "Live",
+          "retrying": "Retrying",
+          "refused": "Refused by the cloud",
+          "auth_failed": "Sign-in needed"
+        }
+      },
+      "target_x": {"name": "Target {n} X"},
+      "target_y": {"name": "Target {n} Y"}
+    },
+    "switch": {
+      "tracking": {"name": "Live tracking"}
+    }
+  }
+}
