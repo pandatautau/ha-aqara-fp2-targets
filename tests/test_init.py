@@ -18,6 +18,7 @@ from custom_components.aqara_fp2_targets.const import DOMAIN
 
 HOST = "https://rpc-ger.aqara.com/app/v1.0/lumi/"
 DID = "lumi1.54ef44a7e5f2"
+PASSWORD = "Correct-Horse-Battery-Staple-9"
 
 
 def _token(exp=9_999_999_999):
@@ -55,14 +56,14 @@ async def test_user_flow(hass: HomeAssistant, aioclient_mock) -> None:
     assert result["type"] is FlowResultType.FORM
     with patch("custom_components.aqara_fp2_targets.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"account": "me@example.com", "password": "pw", "country": "IT"})
+            result["flow_id"], {"account": "me@example.com", "password": PASSWORD, "country": "IT"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     session = result["data"]["session"]
     assert session["host"] == "https://rpc-ger.aqara.com" and session["user_id"] == "U"
-    assert "password" not in result["data"] and "pw" not in json.dumps(result["data"])
+    assert "password" not in result["data"] and PASSWORD not in json.dumps(result["data"])
     # the password went RSA-encrypted, never in clear
     sent = aioclient_mock.mock_calls[0][2]
-    assert b"pw" not in sent and json.loads(sent)["encryptType"] == 2
+    assert PASSWORD.encode() not in sent and json.loads(sent)["encryptType"] == 2
 
 
 async def test_user_flow_bad_password(hass: HomeAssistant, aioclient_mock) -> None:
