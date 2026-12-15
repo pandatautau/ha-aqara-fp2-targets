@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import Fp2, Fp2TargetsConfigEntry
-from .const import MAX_TARGETS, STATUS_LIVE, STATUS_WATCHING, STATUSES
+from .const import GRID_COLUMNS, GRID_ROWS, MAX_TARGETS, STATUS_LIVE, STATUS_WATCHING, STATUSES
 from .entity import Fp2TargetsEntity
 
 
@@ -39,22 +39,23 @@ class TargetsSensor(Fp2TargetsEntity, SensorEntity):
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "people"
-    _unrecorded_attributes = frozenset({"targets", "timestamp"})
+    _unrecorded_attributes = frozenset({"targets", "timestamp", "zones", "grid"})
 
     def __init__(self, entry: Fp2TargetsConfigEntry, fp2: Fp2) -> None:
         super().__init__(entry, fp2, "targets")
 
     @property
-    def available(self) -> bool:
-        return self._state.status in (STATUS_LIVE, STATUS_WATCHING)
-
-    @property
-    def native_value(self) -> int:
+    def native_value(self) -> int | None:
+        # Unknown while tracking is off or not connected; the zones stay in
+        # the attributes, so the map card can still draw the room.
+        if self._state.status not in (STATUS_LIVE, STATUS_WATCHING):
+            return None
         return len(_people(self._state.targets))
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"targets": self._state.targets, "timestamp": self._state.timestamp}
+        return {"status": self._state.status, "targets": self._state.targets, "timestamp": self._state.timestamp,
+                "zones": self._state.zones, "grid": [GRID_COLUMNS, GRID_ROWS]}
 
 
 class StatusSensor(Fp2TargetsEntity, SensorEntity):

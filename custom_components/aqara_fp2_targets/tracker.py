@@ -49,6 +49,7 @@ class DeviceState:
     timestamp: Any = None
     last_push: float | None = None
     error: str | None = None
+    zones: list[dict[str, Any]] = field(default_factory=list)
 
 
 class Tracker:
@@ -84,6 +85,9 @@ class Tracker:
         self._wake.set()
         if self._wanted and (self._task is None or self._task.done()) and not self._stopping:
             self._task = asyncio.get_running_loop().create_task(self._run(), name="aqara_fp2_targets")
+
+    def set_zones(self, did: str, zones: list[dict[str, Any]]) -> None:
+        self._set(did, zones=zones)
 
     def is_enabled(self, did: str) -> bool:
         return did in self._wanted

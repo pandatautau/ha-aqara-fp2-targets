@@ -23,12 +23,13 @@ import json
 import secrets
 import time
 import uuid
+from urllib.parse import urlencode
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import aiohttp
 
-from .const import TARGET_PERSON, UNITS_PER_BLOCK, GRID_COLUMNS
+from .const import GRID_COLUMNS, GRID_ROWS, TARGET_PERSON, UNITS_PER_BLOCK
 from .regions import identity_for, region_for
 
 TIMEOUT = aiohttp.ClientTimeout(total=20)
@@ -166,6 +167,36 @@ def parse_targets(value: Any) -> list[dict[str, Any]]:
     return out
 
 
+ZONE_TYPES = {0: "detection", 1: "interference", 2: "entrance", 3: "edge"}
+
+
+def parse_zones(items: Any) -> list[dict[str, Any]]:
+    """Zones for the map: id, name, type and blocks as [col, row] pairs.
+
+    Block ids run 1..320 row by row on the 16 x 20 grid:
+    id = row * 16 + col + 1. The edge zone holds the blocks OUTSIDE the room.
+    """
+    out = []
+    for z in items if isinstance(items, list) else []:
+        if not isinstance(z, dict):
+            continue
+        blocks = []
+        for b in z.get("blockList") or []:
+            try:
+                b = int(b)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= b <= GRID_COLUMNS * GRID_ROWS:
+                blocks.append([(b - 1) % GRID_COLUMNS, (b - 1) // GRID_COLUMNS])
+        rid = z.get("rangeId")
+        out.append({"id": rid if isinstance(rid, int) else None,
+                    "name": str(z.get("name") or ""),
+                    "type": ZONE_TYPES.get(z.get("regionType"), str(z.get("regionType"))),
+                    "blocks": sorted(blocks, key=lambda c: (c[1], c[0]))})
+    out.sort(key=lambda z: (z["type"] != "detection", z["id"] if z["id"] is not None else 999))
+    return out
+
+
 def positions_from(message: Any):
     """Every (did, timestamp, targets) one socket message carries."""
     items = message if isinstance(message, list) else [message]
@@ -253,6 +284,13 @@ class AqaraClient:
         result = await self._call("POST", "res/query/by/resourceId", body)
         return {i.get("resourceId"): i.get("value") for i in result or []
                 if isinstance(i, dict) and i.get("subjectId") == did}
+
+    async def list_zones(self, did: str) -> list[dict[str, Any]]:
+        """The FP2's zones as the Aqara app shows them (raw items)."""
+        result = await self._call("GET", "devex/radar/range/list", urlencode({"deviceId": did}))
+        if not isinstance(result, list):
+            raise AqaraError("devex/radar/range/list", CODE_OK, "expected a list")
+        return result
 
     async def view_heartbeat(self, did: str) -> None:
         """Tell the FP2 its map is watched. Without it the FP2 sends no positions."""

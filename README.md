@@ -35,7 +35,7 @@ A device "*FP2 name* Targets" is created, linked to the HomeKit FP2.
 
 | Entity | What it shows |
 |---|---|
-| `sensor.<fp2>_targets_people` | Number of people tracked now. Attribute `targets`: every target with `id`, `type` (`person` / `interference`), `x`, `y`, `zone`, `col`, `row`. |
+| `sensor.<fp2>_targets_people` | Number of people tracked now (unknown while tracking is off). Attributes: `targets` (every target with `id`, `type` (`person` / `interference`), `x`, `y`, `zone`, `col`, `row`), `zones` (id, name, type, blocks as `[col, row]`), `status`. |
 | `switch.<fp2>_targets_live_tracking` | Live tracking on/off. Off = nothing is sent to the Aqara cloud for this FP2. |
 | `sensor.<fp2>_targets_live_tracking_status` | `off`, `connecting`, `watching` (nobody tracked), `live`, `retrying`, `refused`, `auth_failed`. |
 | `sensor.<fp2>_targets_target_N_x` / `_y` (N = 1…5) | Position of the Nth person. **Disabled by default**: enable them if you need them in automations. |
@@ -51,8 +51,24 @@ A device "*FP2 name* Targets" is created, linked to the HomeKit FP2.
 
 - While someone is tracked, the cloud sends new positions about every 0.75 s.
 - While the room is empty, the cloud sends nothing. After 3 s without a position, the targets are cleared.
-- The `targets` attribute is **not recorded** in the history, so the database does not grow. The people count is recorded.
+- The `targets` and `zones` attributes are **not recorded** in the history, so the database does not grow. The people count is recorded.
 - The per-target x/y sensors are recorded when you enable them. Exclude them from the recorder if you do not need their history.
+
+## Map card
+
+The integration includes a map card. It loads by itself: you do not add a dashboard resource.
+
+```yaml
+type: custom:fp2-targets-card
+entity: sensor.the_eye_targets_people   # the "People" sensor of one FP2
+title: Lounge          # optional
+crop: true             # optional: zoom to the room (inside the edge zone)
+flip: false            # optional: mirror left/right
+show_grid: true        # optional
+show_interference: true  # optional
+```
+
+It shows the FP2's 16 × 20 map with the zones from the Aqara app (names and blocks, read every 30 minutes), the room's edge, the interference zone, and every person as a moving dot. A zone with a person in it is brighter. Tap the map to open the sensor's dialog.
 
 ## How it works
 

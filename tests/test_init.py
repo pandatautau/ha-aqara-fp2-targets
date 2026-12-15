@@ -82,6 +82,7 @@ async def _setup(hass, aioclient_mock, messages):
         manufacturer="Aqara", model="PS-S02E", name="Presence-Sensor-FP2-E5F2", serial_number="54EF44A7E5F2")
     for ep in ("res/write", "app/view/subscribe", "app/view/unsubscribe"):
         aioclient_mock.post(HOST + ep, json={"code": 0, "result": None})
+    aioclient_mock.get(HOST + "devex/radar/range/list", json={"code": 0, "result": []})
     entry = MockConfigEntry(domain=DOMAIN, unique_id="me@example.com",
                             data={"account": "me@example.com", "country": "IT", "session": SESSION})
     entry.add_to_hass(hass)
@@ -154,3 +155,26 @@ async def test_axis_sensors_disabled_by_default(hass: HomeAssistant, aioclient_m
     assert eid and ent.async_get(eid).disabled_by is er.RegistryEntryDisabler.INTEGRATION
     dev = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, DID)})
     assert dev.name == "Presence-Sensor-FP2-E5F2 Targets" and dev.via_device_id is not None
+
+
+async def test_card_served_and_loaded(hass: HomeAssistant, aioclient_mock, fake_frontend_and_http) -> None:
+    await _setup(hass, aioclient_mock, [{"success": True, "uniqueKey": "CID"}])
+    [static] = fake_frontend_and_http["static"]
+    assert static.url_path == "/aqara_fp2_targets/fp2-targets-card.js"
+    import os
+    assert os.path.isfile(static.path)
+    fake_frontend_and_http["extra_js"].assert_called_once()
+    assert "/aqara_fp2_targets/fp2-targets-card.js?v=" in fake_frontend_and_http["extra_js"].call_args[0][1]
+
+
+async def test_zones_in_attributes(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(HOST + "devex/radar/range/list", json={"code": 0, "result": [
+        {"rangeId": 1, "name": "Sofa", "regionType": 0, "blockList": [1, 2, 17]},
+        {"rangeId": 103, "name": "Edge", "regionType": 3, "blockList": [320]}]})
+    await _setup(hass, aioclient_mock, [{"success": True, "uniqueKey": "CID"}])
+    await hass.async_block_till_done()
+    eid = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{DID}_targets")
+    zones = hass.states.get(eid).attributes["zones"]
+    assert zones[0] == {"id": 1, "name": "Sofa", "type": "detection", "blocks": [[0, 0], [1, 0], [0, 1]]}
+    assert zones[1]["type"] == "edge" and zones[1]["blocks"] == [[15, 19]]
+    assert hass.states.get(eid).attributes["grid"] == [16, 20]

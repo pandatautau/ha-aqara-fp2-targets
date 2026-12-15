@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -16,15 +18,33 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.typing import ConfigType
 
-from .api import AqaraClient, did_from_serial
-from .const import CONF_SESSION, FP2_MODELS, HOMEKIT_DOMAIN, signal_update
+from .api import AqaraAuthError, AqaraClient, AqaraError, did_from_serial, parse_zones
+from .const import CONF_SESSION, DOMAIN, FP2_MODELS, HOMEKIT_DOMAIN, signal_update
 from .tracker import Tracker
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+ZONES_REFRESH = timedelta(minutes=30)
+CARD_URL = f"/{DOMAIN}/fp2-targets-card.js"
+VERSION = "0.2.0"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the map card and load it on every dashboard (no resource to add)."""
+    await hass.http.async_register_static_paths([StaticPathConfig(
+        CARD_URL, str(Path(__file__).parent / "www" / "fp2-targets-card.js"), True)])
+    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+    return True
 
 
 @dataclass
@@ -100,6 +120,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: Fp2TargetsConfigEntry) -
     tracker = Tracker(client, http, list(devices), changed, auth_failed)
     entry.runtime_data = RuntimeData(client=client, tracker=tracker, devices=devices)
     entry.async_on_unload(tracker.stop)
+
+    async def refresh_zones(_now: Any = None) -> None:
+        """The zones change only in the Aqara app: read them now and then."""
+        for did in devices:
+            try:
+                tracker.set_zones(did, parse_zones(await client.list_zones(did)))
+            except AqaraAuthError:
+                auth_failed()
+                return
+            except AqaraError as exc:
+                _LOGGER.debug("zones of %s: %s", did, exc)
+
+    entry.async_create_background_task(hass, refresh_zones(), "aqara_fp2_targets zones")
+    entry.async_on_unload(async_track_time_interval(hass, refresh_zones, ZONES_REFRESH))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
