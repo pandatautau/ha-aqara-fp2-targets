@@ -28,5 +28,4 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "v$VERSION exists"; exit 0
           fi
-          PRE=""; case "$VERSION" in 0.*) PRE="--prerelease";; esac
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes $PRE
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
