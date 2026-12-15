@@ -36,6 +36,7 @@ A device "*FP2 name* Targets" is created, linked to the HomeKit FP2.
 | Entity | What it shows |
 |---|---|
 | `sensor.<fp2>_targets_people` | Number of people tracked now (unknown while tracking is off). Attributes: `targets` (every target with `id`, `type` (`person` / `interference`), `x`, `y`, `zone`, `col`, `row`), `zones` (id, name, type, blocks as `[col, row]`), `status`. |
+| `button.<fp2>_targets_clear_targets` | Hides the targets reported now (ghost detections). A cleared target shows again when it moves more than 2 map blocks (a real person); a ghost that stays in place stays hidden until the FP2 drops it. Also the action `aqara_fp2_targets.clear_targets` and the **Clear** button on the map card. |
 | `switch.<fp2>_targets_live_tracking` | Live tracking on/off. Off = nothing is sent to the Aqara cloud for this FP2. |
 | `sensor.<fp2>_targets_live_tracking_status` | `off`, `connecting`, `watching` (nobody tracked), `live`, `retrying`, `refused`, `auth_failed`. |
 | `sensor.<fp2>_targets_target_N_x` / `_y` (N = 1…5) | Position of the Nth person. **Disabled by default**: enable them if you need them in automations. |

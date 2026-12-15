@@ -1,0 +1,8 @@
+clear_targets:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: aqara_fp2_targets
+          multiple: true

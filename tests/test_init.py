@@ -178,3 +178,39 @@ async def test_zones_in_attributes(hass: HomeAssistant, aioclient_mock) -> None:
     assert zones[0] == {"id": 1, "name": "Sofa", "type": "detection", "blocks": [[0, 0], [1, 0], [0, 1]]}
     assert zones[1]["type"] == "edge" and zones[1]["blocks"] == [[15, 19]]
     assert hass.states.get(eid).attributes["grid"] == [16, 20]
+
+
+async def test_clear_ghost_targets(hass: HomeAssistant, aioclient_mock) -> None:
+    ghost = {"id": 7, "x": 100, "y": 300, "rangeId": 1, "targetType": 0, "state": "1"}
+    empty = {"id": 0, "x": 0, "y": 0, "rangeId": 0, "targetType": 0, "state": "0"}
+
+    def push(slots):
+        return [{"result": {"attr": "4.22.700", "subjectId": DID, "timeStamp": 1,
+                            "value": json.dumps(slots + [empty] * (20 - len(slots)))}}]
+
+    entry, sock = await _setup(hass, aioclient_mock, [{"success": True, "uniqueKey": "CID"}, push([ghost])])
+    ent = er.async_get(hass)
+    people = ent.async_get_entity_id("sensor", DOMAIN, f"{DID}_targets")
+    button = ent.async_get_entity_id("button", DOMAIN, f"{DID}_clear_targets")
+
+    async def wait(state):
+        for _ in range(40):
+            await asyncio.sleep(0.05)
+            if hass.states.get(people).state == state:
+                return
+        assert hass.states.get(people).state == state
+
+    await wait("1")
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    await wait("0")
+    # the ghost keeps coming, in place: still hidden
+    sock.queue.append(push([{**ghost, "x": 110}]))
+    await asyncio.sleep(0.3)
+    assert hass.states.get(people).state == "0" and hass.states.get(people).attributes["cleared"] == 1
+    # it walks away (a real person): it shows again
+    sock.queue.append(push([{**ghost, "x": 300}]))
+    await wait("1")
+    # the action clears it as well
+    await hass.services.async_call(DOMAIN, "clear_targets", {"entity_id": people}, blocking=True)
+    await wait("0")
+    assert await hass.config_entries.async_unload(entry.entry_id)

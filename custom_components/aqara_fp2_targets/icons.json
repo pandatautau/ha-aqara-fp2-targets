@@ -1,0 +1,7 @@
+{
+  "services": {
+    "clear_targets": {
+      "service": "mdi:account-cancel"
+    }
+  }
+}

@@ -13,14 +13,15 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+import voluptuous as vol
+
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.helpers import config_validation as cv
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_ENTITY_ID, Platform
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
@@ -31,16 +32,31 @@ from .tracker import Tracker
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 ZONES_REFRESH = timedelta(minutes=30)
 CARD_URL = f"/{DOMAIN}/fp2-targets-card.js"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the map card and load it on every dashboard (no resource to add)."""
+    """Serve the map card and load it on every dashboard (no resource to add),
+    and register the clear_targets action."""
+
+    async def clear_targets(call: ServiceCall) -> None:
+        """Clear the targets of the FP2s whose entities are named (any of their entities)."""
+        ent_reg = er.async_get(hass)
+        wanted = set(call.data[ATTR_ENTITY_ID])
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+                if e.entity_id in wanted:
+                    did = e.unique_id.split("_", 1)[0]
+                    if did in entry.runtime_data.devices:
+                        entry.runtime_data.tracker.clear_targets(did)
+
+    hass.services.async_register(DOMAIN, "clear_targets", clear_targets,
+                                 schema=vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_ids}))
     await hass.http.async_register_static_paths([StaticPathConfig(
         CARD_URL, str(Path(__file__).parent / "www" / "fp2-targets-card.js"), True)])
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")

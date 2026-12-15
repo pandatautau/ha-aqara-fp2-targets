@@ -38,6 +38,9 @@ CONNECT_TIMEOUT = 10
 PING_SECONDS = 30
 RETRY_MIN_SECONDS = 5
 RETRY_MAX_SECONDS = 120
+# A cleared (ghost) target comes back when it moves this far from where it was
+# cleared: a ghost stands still, a person walks. 100 units = 2 map blocks.
+CLEAR_RELEASE_UNITS = 100
 
 
 @dataclass
@@ -69,6 +72,8 @@ class Tracker:
         self._clock = clock
         self._connect = connect or self._ws_connect
         self._task: asyncio.Task | None = None
+        # did -> {target id: (x, y) when it was cleared}
+        self._cleared: dict[str, dict[Any, tuple[float, float]]] = {did: {} for did in dids}
         self._wake = asyncio.Event()
         self._stopping = False
 
@@ -85,6 +90,41 @@ class Tracker:
         self._wake.set()
         if self._wanted and (self._task is None or self._task.done()) and not self._stopping:
             self._task = asyncio.get_running_loop().create_task(self._run(), name="aqara_fp2_targets")
+
+    def clear_targets(self, did: str) -> int:
+        """Hide the targets the FP2 reports now (ghost detections).
+
+        Each one stays hidden while the cloud keeps reporting it near the
+        place where it was cleared. It shows again when it moves more than
+        CLEAR_RELEASE_UNITS, and its id is forgotten when it disappears.
+        Returns how many targets were cleared.
+        """
+        state = self.states[did]
+        cleared = self._cleared[did]
+        for t in state.targets:
+            cleared[t["id"]] = (t["x"], t["y"])
+        n = len(state.targets)
+        self._set(did, targets=[])
+        return n
+
+    def cleared_count(self, did: str) -> int:
+        return len(self._cleared[did])
+
+    def _filter(self, did: str, targets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        cleared = self._cleared[did]
+        if not cleared:
+            return targets
+        present = {t["id"] for t in targets}
+        for tid in [i for i in cleared if i not in present]:
+            del cleared[tid]                       # gone: forget it
+        out = []
+        for t in targets:
+            at = cleared.get(t["id"])
+            if at is not None and abs(t["x"] - at[0]) + abs(t["y"] - at[1]) <= CLEAR_RELEASE_UNITS:
+                continue                           # still the ghost
+            cleared.pop(t["id"], None)             # it moved: a real person
+            out.append(t)
+        return out
 
     def set_zones(self, did: str, zones: list[dict[str, Any]]) -> None:
         self._set(did, zones=zones)
@@ -187,7 +227,7 @@ class Tracker:
                     raise AqaraError("push socket", message.get("code"), str(message.get("message") or ""))
                 for did, stamp, targets in positions_from(message):
                     if did in subscribed:
-                        self._set(did, status=STATUS_LIVE, targets=targets, timestamp=stamp,
+                        self._set(did, status=STATUS_LIVE, targets=self._filter(did, targets), timestamp=stamp,
                                   last_push=self._clock(), error=None)
         finally:
             if client_id is not None:

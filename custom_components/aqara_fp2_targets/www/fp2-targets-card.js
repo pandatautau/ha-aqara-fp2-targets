@@ -13,9 +13,11 @@
  *   show_interference: true                   # optional: interference targets and zone
  *   crop: true                                # optional: zoom to the room (the edge zone's inside)
  *
+ * The Clear button hides the targets shown now (ghost detections); a real person shows again when they move.
+ *
  * Served and loaded by the integration itself: no dashboard resource to add.
  */
-const FP2_CARD_VERSION = '0.2.0';
+const FP2_CARD_VERSION = '0.3.0';
 const COLS = 16, ROWS = 20;
 const ZONE_COLOURS = ['#42a5f5', '#ffa726', '#66bb6a', '#ab47bc', '#ef5350', '#26c6da', '#d4e157', '#8d6e63', '#ec407a', '#7e57c2'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -27,6 +29,10 @@ ha-card { padding: 12px 12px 10px; }
 .chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--secondary-background-color); color: var(--secondary-text-color); white-space: nowrap; }
 .chip.live { background: rgba(76,175,80,.18); color: var(--success-color, #4caf50); }
 .chip.bad { background: rgba(244,67,54,.15); color: var(--error-color, #f44336); }
+.clear { display: none; align-items: center; gap: 4px; border: 1px solid var(--divider-color); background: none; color: var(--primary-text-color);
+  border-radius: 14px; padding: 2px 10px 2px 6px; font: inherit; font-size: 12px; cursor: pointer; }
+.clear.show { display: inline-flex; }
+.clear ha-icon { --mdc-icon-size: 16px; }
 .count { font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; }
 svg { width: 100%; height: auto; display: block; cursor: pointer; }
 .cell { fill: none; stroke: var(--divider-color, rgba(127,127,127,.25)); stroke-width: .02; }
@@ -89,7 +95,7 @@ class Fp2TargetsCard extends HTMLElement {
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
       <ha-card>
-        <div class="head"><div class="title"></div><div class="count"></div><div class="chip"></div></div>
+        <div class="head"><div class="title"></div><div class="count"></div><button class="clear" title="Hide the targets shown now (ghost detections). A real person shows again when they move."><ha-icon icon="mdi:account-cancel"></ha-icon>Clear</button><div class="chip"></div></div>
         <svg xmlns="${SVGNS}" preserveAspectRatio="xMidYMid meet">
           <defs><pattern id="hatch" width=".4" height=".4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width=".4" height=".4" fill="rgba(158,158,158,.12)"/><line x1="0" y1="0" x2="0" y2=".4" stroke="rgba(158,158,158,.55)" stroke-width=".12"/></pattern></defs>
@@ -97,10 +103,14 @@ class Fp2TargetsCard extends HTMLElement {
         </svg>
       </ha-card>`;
     const $ = (s) => this.shadowRoot.querySelector(s);
-    this._el = { title: $('.title'), count: $('.count'), chip: $('.chip'), svg: $('svg'), zones: $('.zones'), grid: $('.grid'),
+    this._el = { title: $('.title'), count: $('.count'), chip: $('.chip'), clear: $('.clear'), svg: $('svg'), zones: $('.zones'), grid: $('.grid'),
       labels: $('.labels'), sensor: $('.sensor'), targets: $('.targets'), msgs: $('.msgs') };
     this._el.svg.addEventListener('click', () => {
       this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: this._cfg.entity } }));
+    });
+    this._el.clear.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this._hass.callService('aqara_fp2_targets', 'clear_targets', { entity_id: this._cfg.entity });
     });
     this._dots = new Map();
     this._built = true;
@@ -126,6 +136,7 @@ class Fp2TargetsCard extends HTMLElement {
     this._el.chip.textContent = label;
     this._el.chip.className = 'chip' + (status === 'live' || status === 'watching' ? ' live' : (['refused', 'auth_failed', 'missing'].includes(status) ? ' bad' : ''));
 
+    this._el.clear.classList.toggle('show', targets.length > 0 && (status === 'live' || status === 'watching'));
     const zkey = JSON.stringify([zones, this._cfg.flip, this._cfg.crop, this._cfg.show_grid, this._cfg.show_interference]);
     if (zkey !== this._zonesKey) { this._zonesKey = zkey; this._drawRoom(zones); }
     this._drawTargets(targets, zones);

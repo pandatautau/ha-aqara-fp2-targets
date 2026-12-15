@@ -54,7 +54,8 @@ class TargetsSensor(Fp2TargetsEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"status": self._state.status, "targets": self._state.targets, "timestamp": self._state.timestamp,
+        return {"status": self._state.status, "targets": self._state.targets,
+                "cleared": self._entry.runtime_data.tracker.cleared_count(self._fp2.did), "timestamp": self._state.timestamp,
                 "zones": self._state.zones, "grid": [GRID_COLUMNS, GRID_ROWS]}
 
 

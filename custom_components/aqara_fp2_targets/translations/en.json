@@ -16,7 +16,9 @@
       "reauth_confirm": {
         "title": "Sign in to Aqara again",
         "description": "The Aqara session of {account} ended. Enter the password to sign in again.",
-        "data": {"password": "Password"}
+        "data": {
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -32,7 +34,9 @@
   },
   "entity": {
     "sensor": {
-      "targets": {"name": "People"},
+      "targets": {
+        "name": "People"
+      },
       "status": {
         "name": "Live tracking status",
         "state": {
@@ -45,11 +49,34 @@
           "auth_failed": "Sign-in needed"
         }
       },
-      "target_x": {"name": "Target {n} X"},
-      "target_y": {"name": "Target {n} Y"}
+      "target_x": {
+        "name": "Target {n} X"
+      },
+      "target_y": {
+        "name": "Target {n} Y"
+      }
     },
     "switch": {
-      "tracking": {"name": "Live tracking"}
+      "tracking": {
+        "name": "Live tracking"
+      }
+    },
+    "button": {
+      "clear_targets": {
+        "name": "Clear targets"
+      }
+    }
+  },
+  "services": {
+    "clear_targets": {
+      "name": "Clear targets",
+      "description": "Hide the targets an FP2 reports now (ghost detections). A cleared target shows again when it moves; a ghost that stays in place stays hidden until it disappears.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity",
+          "description": "Any entity of the FP2 (for example its People sensor)."
+        }
+      }
     }
   }
 }

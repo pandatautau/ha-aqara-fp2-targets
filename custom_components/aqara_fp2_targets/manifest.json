@@ -17,5 +17,5 @@
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/pandatautau/ha-aqara-fp2-targets/issues",
   "requirements": [],
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
